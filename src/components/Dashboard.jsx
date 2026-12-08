@@ -10,6 +10,7 @@ import {
 } from '../data/letters'
 import { getImageItems, loadRemoteImages } from '../data/images'
 import { R2_BASE, NO_SONG, getLetterSongs, getSongs, loadRemoteState } from '../data/songs'
+import { UNAUTHORIZED_EVENT, authFetch, getKey, setKey } from '../data/auth'
 import {
   cropAudio,
   decodeBuffer,
@@ -22,13 +23,12 @@ import {
 
 const AUDIO_RE = /\.(mp3|wav|ogg|m4a|flac|aac)$/i
 const REMOTE = Boolean(R2_BASE)
-const AUTH = { Authorization: `Bearer ${import.meta.env.VITE_R2_KEY || ''}` }
 
 function reloadSoon(ms = 600) {
   setTimeout(() => window.location.reload(), ms)
 }
 
-function Dashboard() {
+function DashboardPanel() {
   const [songs, setSongs] = useState([])
   const [mapping, setMapping] = useState({})
   const [letters, setLetters] = useState([])
@@ -68,9 +68,9 @@ function Dashboard() {
     setMessage(`Mengunggah ${imgsFiles.length} foto…`)
     try {
       for (const f of imgsFiles) {
-        const res = await fetch(
+        const res = await authFetch(
           `${R2_BASE}/api/upload-image?name=${encodeURIComponent(f.name)}`,
-          { method: 'POST', headers: AUTH, body: f }
+          { method: 'POST', body: f }
         )
         if (!res.ok) throw new Error(`Gagal upload ${f.name}`)
       }
@@ -101,9 +101,8 @@ function Dashboard() {
     if (!window.confirm(`Hapus foto "${name}"?`)) return
     setMessage(`Menghapus ${name}…`)
     try {
-      const res = await fetch(`${R2_BASE}/api/delete-image?name=${encodeURIComponent(name)}`, {
+      const res = await authFetch(`${R2_BASE}/api/delete-image?name=${encodeURIComponent(name)}`, {
         method: 'DELETE',
-        headers: AUTH,
       })
       if (!res.ok) throw new Error('Gagal menghapus')
       setMessage('Foto dihapus. Halaman dimuat ulang…')
@@ -127,9 +126,8 @@ function Dashboard() {
     const url = REMOTE
       ? `${R2_BASE}/api/upload?name=${encodeURIComponent(file.name)}`
       : `/__upload?name=${encodeURIComponent(file.name)}`
-    const res = await fetch(url, {
+    const res = await (REMOTE ? authFetch : fetch)(url, {
       method: 'POST',
-      headers: REMOTE ? AUTH : undefined,
       body: file,
     })
     if (!res.ok) {
@@ -173,9 +171,9 @@ function Dashboard() {
 
   const saveMapping = async (next) => {
     if (REMOTE) {
-      const res = await fetch(`${R2_BASE}/api/config`, {
+      const res = await authFetch(`${R2_BASE}/api/config`, {
         method: 'POST',
-        headers: { ...AUTH, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ letterSongs: next }),
       })
       if (!res.ok) throw new Error('Gagal menyimpan pemetaan')
@@ -192,9 +190,8 @@ function Dashboard() {
   const removeSong = async (file) => {
     setMessage(`Menghapus ${file}…`)
     if (REMOTE) {
-      await fetch(`${R2_BASE}/api/delete?name=${encodeURIComponent(file)}`, {
+      await authFetch(`${R2_BASE}/api/delete?name=${encodeURIComponent(file)}`, {
         method: 'DELETE',
-        headers: AUTH,
       })
     } else {
       await fetch(`/__delete?name=${encodeURIComponent(file)}`, { method: 'POST' })
@@ -738,6 +735,84 @@ function Dashboard() {
       )}
     </div>
   )
+}
+
+// Mode remote: minta kunci akses dulu. Kunci tidak ikut ter-build ke situs.
+function KeyGate({ onSubmit, wrongKey }) {
+  const [value, setValue] = useState('')
+
+  return (
+    <div className="dashboard stage-enter">
+      <header className="dash-topbar">
+        <h1 className="dash-title">
+          LetterForYou <span className="dash-title-sub">Dashboard</span>
+        </h1>
+        <div className="dash-topbar-actions">
+          <a className="dash-link" href="/">
+            {'\u2190'} Kembali ke situs
+          </a>
+        </div>
+      </header>
+
+      {wrongKey && <div className="dash-msg">Kunci akses salah. Masukkan lagi.</div>}
+
+      <section className="dash-card">
+        <h2 className="dash-card-title">Masuk</h2>
+        <p className="dash-card-desc">
+          Masukkan kunci akses (nilai API_KEY di Worker). Kunci hanya disimpan di tab ini.
+        </p>
+        <form
+          className="dash-letter-fields"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const key = value.trim()
+            if (key) onSubmit(key)
+          }}
+        >
+          <input
+            type="password"
+            autoComplete="current-password"
+            aria-label="Kunci akses"
+            placeholder="Kunci akses"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <button type="submit" className="dash-letter-save" disabled={!value.trim()}>
+            Masuk
+          </button>
+        </form>
+      </section>
+    </div>
+  )
+}
+
+function Dashboard() {
+  const [hasKey, setHasKey] = useState(() => !REMOTE || Boolean(getKey()))
+  const [wrongKey, setWrongKey] = useState(false)
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setWrongKey(true)
+      setHasKey(false)
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+  }, [])
+
+  if (!hasKey) {
+    return (
+      <KeyGate
+        wrongKey={wrongKey}
+        onSubmit={(key) => {
+          setKey(key)
+          setWrongKey(false)
+          setHasKey(true)
+        }}
+      />
+    )
+  }
+
+  return <DashboardPanel />
 }
 
 export default Dashboard

@@ -1,12 +1,11 @@
 import { letter, messages } from './messages'
 import { R2_BASE } from './songs'
+import { authFetch } from './auth'
 
 export const defaultLetters = [
   { title: 'Untuk Kalian', sender: 'Kepengurusan Tosla 028', message: letter },
   ...messages.slice(0, 21).map((m) => ({ title: '', sender: '', message: m })),
 ]
-
-const AUTH = { Authorization: `Bearer ${import.meta.env.VITE_R2_KEY || ''}` }
 
 let remote = null
 let remotePromise = null
@@ -62,9 +61,9 @@ export function getLetterRowForCard(number) {
 }
 
 async function request(url, body, method = 'POST') {
-  const res = await fetch(url, {
+  const res = await authFetch(url, {
     method,
-    headers: { ...AUTH, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!res.ok) {

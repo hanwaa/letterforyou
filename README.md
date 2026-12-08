@@ -24,7 +24,7 @@ Open the site with `?dashboard` (for example `https://your-site/?dashboard`) to 
 - upload songs and assign a song to each letter
 - crop a song to the part you want and re-encode it to MP3 or WAV in the browser before uploading
 
-Saving needs the access token described below.
+In remote mode the dashboard first asks for the access key (the worker's `API_KEY`).
 
 ## How it works
 
@@ -72,10 +72,9 @@ With no `.env`, the site runs in local mode.
 
    ```bash
    VITE_R2_BASE=https://letterforyou.your-subdomain.workers.dev
-   VITE_R2_KEY=the-same-value-as-API_KEY
    ```
 
-> `VITE_` variables are bundled into the client, so anyone who can open the site can find `VITE_R2_KEY`. Treat it as a light lock for a small private project, not as real security.
+3. Open `/?dashboard` and enter the `API_KEY` value when asked. The key is kept only in that browser tab (`sessionStorage`) and is never part of the build, because every `VITE_` variable ends up in the public JavaScript bundle.
 
 | Command | What it does |
 | --- | --- |
